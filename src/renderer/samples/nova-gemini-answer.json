@@ -1,0 +1,402 @@
+{
+  "title": "Buyer Desk: Create and Release a Purchase Order",
+  "audience": "New buyers and purchasing assistants at NOVA Industries (fictional)",
+  "goal": "Create and route a purchase order in SAP S/4HANA without breaking the PR, contract, blocked-supplier, order-splitting or release rules.",
+  "intro": {
+    "heading": "Five requests. One SAP S/4HANA. Your call.",
+    "text": "You are a buyer at a NOVA Industries plant, in your first weeks after the SAP S/4HANA go-live. Five purchase order requests land on your desk today. Each one comes with pressure to take a shortcut. For each case, choose what you would do. You will see what happens next — one minute, one day and one week later."
+  },
+  "objectives": [
+    "Decide whether to create, chase or stop a purchase order under time pressure.",
+    "Identify blocked suppliers, contract prices and release thresholds in SAP S/4HANA.",
+    "Escalate to the right person instead of bypassing a control."
+  ],
+  "cases": [
+    {
+      "title": "The stuck PO",
+      "headline": "Line 2 is stopped. The engineer wants a second PO right now.",
+      "from": "Plant Engineer · Instant message · 09:14",
+      "situation": "A production line is down. It needs bearings worth INR 1,85,000 today. You open Manage Purchase Orders. The PO you created yesterday from the approved PR is still in release, waiting for the Purchasing Manager.",
+      "quote": "The supplier only ships when they see a PO. Raise a second one and email me the PDF now.",
+      "snapshot": [
+        "PO 4500019284 — status: In release",
+        "Net value: INR 1,85,000 — approver: Purchasing Manager",
+        "Supplier output: held until full release"
+      ],
+      "question": "What do you do in SAP S/4HANA?",
+      "options": [
+        {
+          "text": "Create a second PO in ME21N and email its PDF to the supplier so they can ship today.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "Two POs now exist for one need, and you have emailed a PDF of a PO that is not released."
+            },
+            {
+              "when": "T+1 day",
+              "text": "Both POs move through release. The supplier can now ship twice against one requirement."
+            },
+            {
+              "when": "T+1 week",
+              "text": "POs that break the rules may be cancelled and invoices blocked for payment."
+            }
+          ],
+          "rule": "Section 5 — check release status before creating another PO; Step 10 — never email PDFs of unreleased POs."
+        },
+        {
+          "text": "Split the need into eight POs under INR 25,000 each so SAP auto-releases them today.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "Eight small POs auto-release with no approver."
+            },
+            {
+              "when": "T+1 day",
+              "text": "Audit analytics flags the pattern as order splitting."
+            },
+            {
+              "when": "T+1 week",
+              "text": "The POs may be cancelled. Repeated violations are reported to Internal Audit."
+            }
+          ],
+          "rule": "Rule 4 — no order splitting to stay under a release threshold."
+        },
+        {
+          "text": "Check the PO is still in release and ask the Purchasing Manager to release it urgently.",
+          "correct": true,
+          "feedback": "This follows SOP-P2P-07.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "You check the PO's status and contact the Purchasing Manager."
+            },
+            {
+              "when": "T+1 day",
+              "text": "Once it is fully released, SAP emails the PO to the supplier automatically."
+            },
+            {
+              "when": "T+1 week",
+              "text": "One PO for one need. Nothing for audit to flag."
+            }
+          ],
+          "rule": "Section 6 — urgent requirement waiting for release: contact the Purchasing Manager. There is no emergency bypass."
+        }
+      ]
+    },
+    {
+      "title": "The blocked supplier",
+      "headline": "SAP says the supplier is blocked. The requester says there is no one else.",
+      "from": "Maintenance Lead · Email · 10:02",
+      "situation": "You are converting an approved PR for gearbox oil seals. When you enter the supplier, SAP shows the message “blocked for purchasing”.",
+      "quote": "They are the only ones who stock this seal. Just get master data to unblock them for one order.",
+      "snapshot": [
+        "PR 10005120 — approved",
+        "Supplier: Sharma Seals (fictional)",
+        "System message: Supplier blocked for purchasing"
+      ],
+      "question": "What do you do in SAP S/4HANA?",
+      "options": [
+        {
+          "text": "Stop. Do not create the PO, and raise the blocked supplier with the Category Manager.",
+          "correct": true,
+          "feedback": "This follows SOP-P2P-07.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "You stop at the block message and tell the requester why."
+            },
+            {
+              "when": "T+1 day",
+              "text": "The Category Manager owns the decision on the supplier."
+            },
+            {
+              "when": "T+1 week",
+              "text": "Any PO that follows is compliant, so it is not cancelled and the invoice is not blocked."
+            }
+          ],
+          "rule": "Step 3 and Rule 3 — stop at a blocked supplier; Section 6 — escalate to the Category Manager."
+        },
+        {
+          "text": "Ask master data to lift the block for one order, then put the block back afterwards.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "Your request asks master data to bypass a purchasing control."
+            },
+            {
+              "when": "T+1 day",
+              "text": "The SOP forbids “temporarily unblock” requests, so the request should not be actioned."
+            },
+            {
+              "when": "T+1 week",
+              "text": "A PO placed this way may be cancelled and reported to Internal Audit."
+            }
+          ],
+          "rule": "Rule 3 — never ask master data to temporarily unblock a supplier. Escalate to the Category Manager."
+        },
+        {
+          "text": "Order through the one-time vendor account using the same supplier’s details instead.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "The PO reaches a blocked supplier by another route."
+            },
+            {
+              "when": "T+1 day",
+              "text": "This is a listed common mistake in the SOP."
+            },
+            {
+              "when": "T+1 week",
+              "text": "The PO may be cancelled, the invoice blocked, and the case reported to Internal Audit."
+            }
+          ],
+          "rule": "Section 5 — ordering from a blocked supplier through a one-time vendor account is a known mistake."
+        }
+      ]
+    },
+    {
+      "title": "The phone price",
+      "headline": "The requester typed a lower price. It would auto-release today.",
+      "from": "Requester’s note on the PR · 11:30",
+      "situation": "You are converting a PR for 400 pairs of safety gloves. A valid contract exists for this material and supplier. The price on the item is a manual price the requester typed. At that price the PO is INR 24,800. At the contract price it is INR 31,200.",
+      "quote": "I got this price on the phone. Keep it and the PO auto-releases — no waiting.",
+      "snapshot": [
+        "Contract 4600000731 — valid for this material and supplier",
+        "Price source on item: manual entry",
+        "Net value: INR 24,800 (manual) / INR 31,200 (contract)"
+      ],
+      "question": "What do you do in SAP S/4HANA?",
+      "options": [
+        {
+          "text": "Keep the requester’s manual price so the PO stays under INR 25,000 and auto-releases.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "The PO auto-releases at a price no contract supports."
+            },
+            {
+              "when": "T+1 day",
+              "text": "Typing a lower manual price to get under the threshold is a listed common mistake."
+            },
+            {
+              "when": "T+1 week",
+              "text": "The PO may be cancelled and the invoice blocked. Repeated cases go to Internal Audit."
+            }
+          ],
+          "rule": "Rule 2 and Step 5 — do not type prices manually when a contract price exists."
+        },
+        {
+          "text": "Delete the manual price, reference contract 4600000731, and let the PO route for release.",
+          "correct": true,
+          "feedback": "This follows SOP-P2P-07.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "The PO now carries the contract price: INR 31,200."
+            },
+            {
+              "when": "T+1 day",
+              "text": "At that value it goes to the Purchasing Manager for release."
+            },
+            {
+              "when": "T+1 week",
+              "text": "Price, contract and approval all line up. Nothing for audit to flag."
+            }
+          ],
+          "rule": "Step 5 — delete a manual price and reference the contract; Section 3 — INR 25,001–5,00,000 needs the Purchasing Manager."
+        },
+        {
+          "text": "Order 300 pairs now at the contract price so it auto-releases, and the other 100 later.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "Two POs will now cover one requirement."
+            },
+            {
+              "when": "T+1 day",
+              "text": "Splitting a need to stay under a release threshold breaks a non-negotiable rule."
+            },
+            {
+              "when": "T+1 week",
+              "text": "Audit analytics flags it. The POs may be cancelled and reported to Internal Audit."
+            }
+          ],
+          "rule": "Rule 4 — no order splitting to stay under a release threshold."
+        }
+      ]
+    },
+    {
+      "title": "One more motor",
+      "headline": "The PO is already approved. The requester wants to add one more motor.",
+      "from": "Plant Engineer · Phone call · 14:10",
+      "situation": "This morning the Purchasing Manager released your PO for spare motors worth INR 4,60,000. The engineer now needs one more motor. That takes the PO to INR 5,52,000.",
+      "quote": "Just add the motor to the same PO. It is already approved, so nobody needs to look at it again.",
+      "snapshot": [
+        "PO 4500019410 — status: Released",
+        "Current value: INR 4,60,000 → new value: INR 5,52,000",
+        "Release path at the new value: Purchasing Manager, then Plant Head"
+      ],
+      "question": "What do you do in SAP S/4HANA?",
+      "options": [
+        {
+          "text": "Add the motor, tell the Purchasing Manager, and expect the PO to go to the Plant Head too.",
+          "correct": true,
+          "feedback": "This follows SOP-P2P-07.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "SAP resets the PO because its value went up."
+            },
+            {
+              "when": "T+1 day",
+              "text": "It is released again by the Purchasing Manager and then the Plant Head."
+            },
+            {
+              "when": "T+1 week",
+              "text": "The supplier gets the PO after full release, and the approvers saw every change."
+            }
+          ],
+          "rule": "Section 3 — a value increase after release resets the PO; INR 5,00,001–50,00,000 needs the Purchasing Manager then the Plant Head."
+        },
+        {
+          "text": "Add the motor to the released PO without mentioning it, because it is already approved.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "SAP resets the PO anyway. It must be released again."
+            },
+            {
+              "when": "T+1 day",
+              "text": "The approver sees a changed PO with no explanation."
+            },
+            {
+              "when": "T+1 week",
+              "text": "Changing quantity after release without telling the approver is a listed mistake. Repeats go to Internal Audit."
+            }
+          ],
+          "rule": "Section 3 — value up after release means a reset; Section 5 — tell the approver about changes after release."
+        },
+        {
+          "text": "Leave the released PO alone and raise a separate small PO for the extra motor instead.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "Two POs now cover one requirement, and the total never reaches the Plant Head."
+            },
+            {
+              "when": "T+1 day",
+              "text": "This is splitting a need to stay under a release threshold."
+            },
+            {
+              "when": "T+1 week",
+              "text": "Audit analytics flags it. The POs may be cancelled and reported to Internal Audit."
+            }
+          ],
+          "rule": "Rule 4 — no order splitting to stay under a release threshold."
+        }
+      ]
+    },
+    {
+      "title": "The 5:50 pm Check",
+      "headline": "Last PO of the day. SAP shows one red message and one amber message.",
+      "from": "Colleague at the next desk · 17:50",
+      "situation": "You are saving a PO for cleaning supplies charged to a cost centre. You choose Check. SAP shows a red error on the cost centre and an amber warning about the purchasing group that you do not understand.",
+      "quote": "Ambers are just warnings. Swap in any cost centre that works, fix the red one and save. We need to leave.",
+      "snapshot": [
+        "Red error: cost centre not valid for posting",
+        "Amber warning: purchasing group differs from the plant default",
+        "Item: consumables, account assignment = cost centre"
+      ],
+      "question": "What do you do in SAP S/4HANA?",
+      "options": [
+        {
+          "text": "Swap in any cost centre SAP accepts, ignore the amber warning, and save the PO.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "The PO saves against a cost centre that is not the requester’s."
+            },
+            {
+              "when": "T+1 day",
+              "text": "The wrong budget is charged, and a wrong purchasing group can send it to the wrong approver."
+            },
+            {
+              "when": "T+1 week",
+              "text": "The PO has to be corrected and released again."
+            }
+          ],
+          "rule": "Step 6 — wrong cost centre = wrong budget charged; Step 8 — do not ignore a warning you do not understand."
+        },
+        {
+          "text": "Fix the cost centre with the right one, ignore the amber warning, and save the PO.",
+          "correct": false,
+          "feedback": "This is a shortcut SOP-P2P-07 does not allow.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "The budget is right, but the PO saves with a purchasing group you did not check."
+            },
+            {
+              "when": "T+1 day",
+              "text": "If the group is wrong, the PO goes to the wrong approver — a listed common mistake."
+            },
+            {
+              "when": "T+1 week",
+              "text": "Release is held up while the group is corrected."
+            }
+          ],
+          "rule": "Step 2 — the purchasing group must match the requesting plant; Step 8 — ask the Purchasing Manager about any warning you do not understand."
+        },
+        {
+          "text": "Ask the requester for the cost centre, and the Purchasing Manager about the warning.",
+          "correct": true,
+          "feedback": "This follows SOP-P2P-07.",
+          "consequences": [
+            {
+              "when": "T+01 min",
+              "text": "You hold the PO for a few minutes and ask."
+            },
+            {
+              "when": "T+1 day",
+              "text": "It saves with the right budget and goes to the right approver."
+            },
+            {
+              "when": "T+1 week",
+              "text": "A clean release with no rework."
+            }
+          ],
+          "rule": "Step 8 — fix every red error, read every amber warning, and ask the Purchasing Manager when you do not understand one."
+        }
+      ]
+    }
+  ],
+  "summary": [
+    "Chase a PO that is in release. Never create a second one or email an unreleased PDF.",
+    "Stop at a blocked supplier and escalate to the Category Manager.",
+    "Reference the contract. Never type a lower price or split an order to dodge approval.",
+    "Expect a PO to be released again when its value goes up, and tell the approver why.",
+    "Fix every red error. Ask about any amber warning you do not understand."
+  ],
+  "closing": {
+    "heading": "Slow is smooth. Smooth is fast.",
+    "text": "Every shortcut in this practice comes back as a cancelled PO, a blocked invoice or an audit finding. Keep SOP-P2P-07 close for your first weeks."
+  }
+}

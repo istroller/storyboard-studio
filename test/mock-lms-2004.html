@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock SCORM 2004 LMS</title>
+<style>
+  body { font: 13px/1.5 ui-monospace, Menlo, monospace; margin:0; padding:12px; background:#111; color:#ddd }
+  #sco { width: 880px; height: 560px; border:1px solid #444; background:#fff }
+  .ok{color:#5c5} .fail{color:#f66} pre{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<iframe id="sco" title="SCO under test"></iframe>
+<pre id="log">running…</pre>
+<script>
+/**
+ * A deliberately strict SCORM 2004 3rd Edition LMS stub.
+ *
+ * Mirrors the 1.2 harness, but every rule is the 2004 one: the API object is
+ * API_1484_11, the methods lose their LMS prefix, completion and success are
+ * separate fields, the authoritative score is scaled to -1..1, and session_time
+ * is an ISO 8601 duration. A runtime that quietly kept a 1.2 habit fails here
+ * rather than in a customer's LMS.
+ */
+var CALLS = [];
+var CMI = {};
+var lastError = '0';
+
+// Elements a 2004 LMS exposes as read-only to the SCO.
+var READ_ONLY = ['cmi.learner_id','cmi.learner_name','cmi.credit','cmi.entry',
+  'cmi.mode','cmi.total_time','cmi.launch_data','cmi.scaled_passing_score',
+  'cmi.completion_threshold','cmi.max_time_allowed'];
+
+// The writable subset this player is allowed to touch.
+var WRITABLE = /^(cmi\.(location|completion_status|success_status|exit|session_time|progress_measure|suspend_data)|cmi\.score\.(scaled|raw|min|max)|cmi\.interactions\.\d+\.(id|type|learner_response|result|weighting|timestamp|description|objectives\.\d+\.id|correct_responses\.\d+\.pattern))$/;
+
+var VALID_COMPLETION = ['completed','incomplete','not attempted','unknown'];
+var VALID_SUCCESS = ['passed','failed','unknown'];
+var VALID_EXIT = ['time-out','suspend','logout','normal',''];
+var VALID_RESULT = ['correct','incorrect','unanticipated','neutral'];
+
+// ISO 8601 duration, e.g. PT1H30M5.25S — deliberately strict.
+var ISO_DURATION = /^P(?:\d+Y)?(?:\d+M)?(?:\d+D)?(?:T(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d{1,2})?S)?)?$/;
+var ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
+function reset(initialCmi) {
+  CALLS = [];
+  CMI = Object.assign({
+    'cmi.learner_id': 'student-001',
+    'cmi.learner_name': 'Tester, A',
+    'cmi.completion_status': 'unknown',
+    'cmi.success_status': 'unknown',
+    'cmi.location': '',
+    'cmi.suspend_data': '',
+    'cmi.credit': 'credit',
+    'cmi.entry': 'ab-initio',
+    'cmi.scaled_passing_score': '0.5'
+  }, initialCmi || {});
+  lastError = '0';
+}
+
+window.API_1484_11 = {
+  Initialize: function (p) { CALLS.push(['Initialize', p]); return 'true'; },
+  Terminate: function (p) { CALLS.push(['Terminate', p]); return 'true'; },
+  Commit: function (p) { CALLS.push(['Commit', p]); return 'true'; },
+  GetValue: function (k) {
+    CALLS.push(['GetValue', k]);
+    lastError = '0';
+    return CMI[k] === undefined ? '' : CMI[k];
+  },
+  SetValue: function (k, v) {
+    CALLS.push(['SetValue', k, v]);
+    if (READ_ONLY.indexOf(k) >= 0) { lastError = '404'; return 'false'; }
+    if (!WRITABLE.test(k)) { lastError = '401'; return 'false'; }
+    var s = String(v);
+    if (k === 'cmi.completion_status' && VALID_COMPLETION.indexOf(s) < 0) { lastError = '406'; return 'false'; }
+    if (k === 'cmi.success_status' && VALID_SUCCESS.indexOf(s) < 0) { lastError = '406'; return 'false'; }
+    if (k === 'cmi.exit' && VALID_EXIT.indexOf(s) < 0) { lastError = '406'; return 'false'; }
+    if (k === 'cmi.score.scaled' && !(Number(s) >= -1 && Number(s) <= 1)) { lastError = '407'; return 'false'; }
+    if (k === 'cmi.progress_measure' && !(Number(s) >= 0 && Number(s) <= 1)) { lastError = '407'; return 'false'; }
+    if (k === 'cmi.session_time' && !ISO_DURATION.test(s)) { lastError = '406'; return 'false'; }
+    if (/\.timestamp$/.test(k) && !ISO_DATETIME.test(s)) { lastError = '406'; return 'false'; }
+    if (/\.result$/.test(k) && VALID_RESULT.indexOf(s) < 0) { lastError = '406'; return 'false'; }
+    if (k === 'cmi.suspend_data' && s.length > 64000) { lastError = '407'; return 'false'; }
+    if (k === 'cmi.location' && s.length > 1000) { lastError = '407'; return 'false'; }
+    if (/\.learner_response$/.test(k) && s.length > 250) { lastError = '407'; return 'false'; }
+    lastError = '0';
+    CMI[k] = s;
+    return 'true';
+  },
+  GetLastError: function () { return lastError; },
+  GetErrorString: function (c) { return 'error ' + c; },
+  GetDiagnostic: function (c) { return 'diag ' + c; }
+};
+
+// ------------------------------------------------------------------ harness
+var results = [];
+function check(n, ok, d) { results.push({ name: n, ok: !!ok, detail: d || '' }); }
+function eq(n, a, e) {
+  var x = JSON.stringify(a), y = JSON.stringify(e);
+  check(n, x === y, x === y ? '' : 'expected ' + y + ', got ' + x);
+}
+function sets(key) { return CALLS.filter(function (c) { return c[0] === 'SetValue' && c[1] === key; }); }
+function called(kind) { return CALLS.filter(function (c) { return c[0] === kind; }); }
+function rejected() {
+  return CALLS.filter(function (c) { return c[0] === 'SetValue' && !WRITABLE.test(c[1]); });
+}
+
+var frame = document.getElementById('sco');
+function load() {
+  return new Promise(function (res, rej) {
+    var t = setTimeout(function () { rej(new Error('SCO load timeout')); }, 8000);
+    frame.onload = function () { clearTimeout(t); setTimeout(function () { res(); }, 60); };
+    frame.src = 'scorm2004/index.html?cb=' + Math.random();
+  });
+}
+function D() { return frame.contentDocument; }
+function $$(s) { return Array.prototype.slice.call(D().querySelectorAll(s)); }
+function nextBtn() { return D().getElementById('next'); }
+function titleOf() { var e = D().querySelector('.screen-title'); return e ? e.textContent.trim() : null; }
+
+// ------------------------------------------------------------------- run it
+(function () {
+  reset();
+  load().then(function () {
+    // ---- session start
+    eq('Initialize called exactly once', called('Initialize').length, 1);
+    var completion = sets('cmi.completion_status');
+    check('completion_status set to incomplete on entry',
+      completion.length >= 1 && completion[0][2] === 'incomplete',
+      JSON.stringify(completion.map(function (s) { return s[2]; })));
+    // 2004's key improvement over 1.2: not yet finishing is not the same as
+    // failing, so success_status must stay unknown until the course decides.
+    eq('success_status is not asserted on entry', sets('cmi.success_status').length, 0);
+    var exit = sets('cmi.exit');
+    check('cmi.exit set to suspend for bookmarking',
+      exit.length >= 1 && exit[0][2] === 'suspend', JSON.stringify(exit));
+    check('no rejected SetValue during boot', rejected().length === 0, JSON.stringify(rejected()));
+
+    // ---- answer one right, one wrong
+    nextBtn().click();
+    eq('on the quiz screen', titleOf(), 'Knowledge Check');
+    var qs = $$('.question');
+    qs[0].querySelectorAll('.option')[0].click();   // correct
+    qs[0].querySelector('.q-submit').click();
+    var qs2 = $$('.question');
+    qs2[1].querySelectorAll('.option')[1].click();  // wrong
+    qs2[1].querySelector('.q-submit').click();
+
+    // ---- interactions
+    var ids = sets('cmi.interactions.0.id').concat(sets('cmi.interactions.1.id'));
+    eq('two interactions recorded', ids.length, 2);
+    eq('interaction 0 result correct', (sets('cmi.interactions.0.result')[0] || [])[2], 'correct');
+    eq('interaction 1 result incorrect', (sets('cmi.interactions.1.result')[0] || [])[2], 'incorrect');
+    eq('interaction type is choice', (sets('cmi.interactions.0.type')[0] || [])[2], 'choice');
+    var resp = sets('cmi.interactions.0.learner_response');
+    check('uses learner_response, not student_response', resp.length === 1, JSON.stringify(resp));
+    var ts = (sets('cmi.interactions.0.timestamp')[0] || [])[2];
+    check('timestamp is ISO 8601', ISO_DATETIME.test(String(ts)), String(ts));
+
+    // ---- score
+    eq('score.scaled is 0.5 for one of two correct', CMI['cmi.score.scaled'], '0.5');
+    eq('score.raw is 50', CMI['cmi.score.raw'], '50');
+    eq('score.min is 0', CMI['cmi.score.min'], '0');
+    eq('score.max is 100', CMI['cmi.score.max'], '100');
+
+    // ---- bookmark + suspend
+    check('location stays within 1000 chars',
+      String(CMI['cmi.location']).length <= 1000, String(CMI['cmi.location']).length + ' chars');
+    check('suspend_data is valid JSON', (function () {
+      try { JSON.parse(CMI['cmi.suspend_data']); return true; } catch (e) { return false; }
+    })(), String(CMI['cmi.suspend_data']).slice(0, 80));
+    check('Commit called at least once', called('Commit').length >= 1);
+
+    // ---- finish
+    nextBtn().click();          // to closing screen
+    nextBtn().click();          // to results
+    nextBtn().click();          // finish
+    eq('completion_status is completed', CMI['cmi.completion_status'], 'completed');
+    eq('success_status is passed (50% meets a 50% bar)', CMI['cmi.success_status'], 'passed');
+    eq('exit set to normal on completion', CMI['cmi.exit'], 'normal');
+    eq('progress_measure is 1', CMI['cmi.progress_measure'], '1');
+    check('session_time is an ISO 8601 duration',
+      ISO_DURATION.test(String(CMI['cmi.session_time'])), String(CMI['cmi.session_time']));
+    check('no SetValue was ever rejected by the LMS', rejected().length === 0, JSON.stringify(rejected()));
+    check('no 1.2 data-model path was ever used',
+      CALLS.every(function (c) { return !/^cmi\.core\./.test(c[1]); }),
+      JSON.stringify(CALLS.filter(function (c) { return /^cmi\.core\./.test(c[1]); })));
+    // Terminate is wired to beforeunload, so it has deliberately not fired yet.
+    // Driving it directly is what makes this deterministic — waiting on an
+    // unload would test the harness's timing rather than the runtime.
+    eq('Terminate not called while the SCO is still open', called('Terminate').length, 0);
+    frame.contentWindow.__SCORM__.terminate();
+    eq('Terminate called once on teardown', called('Terminate').length, 1);
+    check('a final Commit precedes Terminate',
+      CALLS.map(function (c) { return c[0]; }).lastIndexOf('Commit') <
+      CALLS.map(function (c) { return c[0]; }).lastIndexOf('Terminate'));
+    frame.contentWindow.__SCORM__.terminate();
+    eq('a second Terminate is ignored', called('Terminate').length, 1);
+
+    // ---- resume in a fresh attempt
+    var savedSuspend = CMI['cmi.suspend_data'];
+    var savedLoc = CMI['cmi.location'];
+    reset({ 'cmi.suspend_data': savedSuspend, 'cmi.location': savedLoc,
+            'cmi.completion_status': 'incomplete', 'cmi.entry': 'resume' });
+    return load();
+  }).then(function () {
+    check('resumed session reads cmi.location',
+      called('GetValue').some(function (c) { return c[1] === 'cmi.location'; }));
+    check('resumed session reads suspend_data',
+      called('GetValue').some(function (c) { return c[1] === 'cmi.suspend_data'; }));
+    var st = frame.contentWindow.__STATE__;
+    check('previous answers restored', st && st.answers && Object.keys(st.answers).length === 2,
+      JSON.stringify(st && st.answers ? Object.keys(st.answers) : null));
+    check('restored to a real screen, not a blank page',
+      D().getElementById('app').innerHTML.trim().length > 0);
+
+    // ---- oversized suspend data must be trimmed, not rejected
+    reset();
+    return load();
+  }).then(function () {
+    var w = frame.contentWindow;
+    var huge = {};
+    // 2004 allows 64000 characters, so it takes a great deal more to overflow.
+    for (var i = 0; i < 4000; i++) huge['field-' + i] = 'x'.repeat(60);
+    w.__SCORM__.setSuspend({ answers: {}, tabs: {}, branch: {}, visited: {}, reflections: huge });
+    var stored = CMI['cmi.suspend_data'];
+    check('oversized suspend_data was trimmed below 64000', String(stored).length <= 64000,
+      String(stored).length + ' chars');
+    check('trimmed suspend_data is still valid JSON', (function () {
+      try { JSON.parse(stored); return true; } catch (e) { return false; }
+    })(), String(stored).slice(0, 80));
+    check('oversized write was accepted by the LMS, not rejected',
+      sets('cmi.suspend_data').length > 0 && lastError === '0', 'lastError=' + lastError);
+  }).catch(function (err) {
+    check('harness ran without throwing', false, String(err && err.message || err));
+  }).then(function () {
+    var pass = results.filter(function (r) { return r.ok; }).length;
+    var out = results.map(function (r) {
+      return (r.ok ? '  ok   ' : ' FAIL  ') + r.name + (r.detail ? '  — ' + r.detail : '');
+    }).join('\n');
+    var summary = pass + '/' + results.length + ' passed, ' + (results.length - pass) + ' failed';
+    document.getElementById('log').innerHTML =
+      out.replace(/^ FAIL.*$/gm, function (m) { return '<span class="fail">' + m + '</span>'; })
+         .replace(/^  ok.*$/gm, function (m) { return '<span class="ok">' + m + '</span>'; }) +
+      '\n' + '-'.repeat(70) + '\n' + summary;
+    window.__RESULTS__ = { pass: pass, total: results.length, results: results };
+  });
+})();
+</script>
+</body>
+</html>

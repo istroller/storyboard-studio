@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock SCORM 1.2 LMS</title>
+<style>
+  body { font: 13px/1.5 ui-monospace, Menlo, monospace; margin:0; padding:12px; background:#111; color:#ddd }
+  #sco { width: 880px; height: 560px; border:1px solid #444; background:#fff }
+  .ok{color:#5c5} .fail{color:#f66} pre{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<iframe id="sco" title="SCO under test"></iframe>
+<pre id="log">running…</pre>
+<script>
+/**
+ * A deliberately strict SCORM 1.2 LMS stub. It records every API call and
+ * rejects writes to elements that SCORM 1.2 defines as read-only or unknown,
+ * the way a real LMS would.
+ */
+var CALLS = [];
+var CMI = {};
+var lastError = '0';
+
+// Elements a SCORM 1.2 LMS exposes as read-only to the SCO.
+var READ_ONLY = ['cmi.core.student_id','cmi.core.student_name','cmi.core.credit',
+  'cmi.core.entry','cmi.core.total_time','cmi.core.lesson_mode','cmi.launch_data'];
+
+// The writable subset this player is allowed to touch.
+var WRITABLE = /^(cmi\.core\.(lesson_location|lesson_status|exit|session_time|score\.(raw|min|max))|cmi\.suspend_data|cmi\.comments|cmi\.interactions\.\d+\.(id|type|student_response|result|weighting|time|correct_responses\.\d+\.pattern|objectives\.\d+\.id))$/;
+
+var VALID_STATUS = ['passed','completed','failed','incomplete','browsed','not attempted'];
+
+function reset(initialCmi) {
+  CALLS = [];
+  CMI = Object.assign({
+    'cmi.core.student_id': 'student-001',
+    'cmi.core.student_name': 'Tester, A',
+    'cmi.core.lesson_status': 'not attempted',
+    'cmi.core.lesson_location': '',
+    'cmi.suspend_data': '',
+    'cmi.core.credit': 'credit',
+    'cmi.core.entry': 'ab-initio'
+  }, initialCmi || {});
+  lastError = '0';
+}
+
+window.API = {
+  LMSInitialize: function (p) { CALLS.push(['Initialize', p]); return 'true'; },
+  LMSFinish: function (p) { CALLS.push(['Finish', p]); return 'true'; },
+  LMSCommit: function (p) { CALLS.push(['Commit', p]); return 'true'; },
+  LMSGetValue: function (k) {
+    CALLS.push(['GetValue', k]);
+    if (/^cmi\.interactions\./.test(k)) { lastError = '404'; return ''; } // write-only
+    lastError = '0';
+    return CMI[k] === undefined ? '' : CMI[k];
+  },
+  LMSSetValue: function (k, v) {
+    CALLS.push(['SetValue', k, v]);
+    if (READ_ONLY.indexOf(k) >= 0) { lastError = '403'; return 'false'; }
+    if (!WRITABLE.test(k)) { lastError = '401'; return 'false'; }
+    if (k === 'cmi.core.lesson_status' && VALID_STATUS.indexOf(v) < 0) { lastError = '405'; return 'false'; }
+    if (k === 'cmi.suspend_data' && String(v).length > 4096) { lastError = '405'; return 'false'; }
+    if (k === 'cmi.core.lesson_location' && String(v).length > 255) { lastError = '405'; return 'false'; }
+    lastError = '0';
+    CMI[k] = String(v);
+    return 'true';
+  },
+  LMSGetLastError: function () { return lastError; },
+  LMSGetErrorString: function (c) { return 'error ' + c; },
+  LMSGetDiagnostic: function (c) { return 'diag ' + c; }
+};
+
+// ------------------------------------------------------------------ harness
+var results = [];
+function check(n, ok, d) { results.push({ name: n, ok: !!ok, detail: d || '' }); }
+function eq(n, a, e) {
+  var x = JSON.stringify(a), y = JSON.stringify(e);
+  check(n, x === y, x === y ? '' : 'expected ' + y + ', got ' + x);
+}
+function sets(key) { return CALLS.filter(function (c) { return c[0] === 'SetValue' && c[1] === key; }); }
+function called(kind) { return CALLS.filter(function (c) { return c[0] === kind; }); }
+
+var frame = document.getElementById('sco');
+function load() {
+  return new Promise(function (res, rej) {
+    var t = setTimeout(function () { rej(new Error('SCO load timeout')); }, 8000);
+    frame.onload = function () { clearTimeout(t); setTimeout(function () { res(); }, 60); };
+    frame.src = 'scorm/index.html?cb=' + Math.random();
+  });
+}
+function D() { return frame.contentDocument; }
+function $$(s) { return Array.prototype.slice.call(D().querySelectorAll(s)); }
+function nextBtn() { return D().getElementById('next'); }
+function titleOf() { var e = D().querySelector('.screen-title'); return e ? e.textContent.trim() : null; }
+
+// ------------------------------------------------------------------- run it
+(function () {
+  reset();
+  load().then(function () {
+    // ---- session start
+    eq('LMSInitialize called exactly once', called('Initialize').length, 1);
+    var status = sets('cmi.core.lesson_status');
+    check('lesson_status set to incomplete on entry',
+      status.length >= 1 && status[0][2] === 'incomplete',
+      JSON.stringify(status.map(function (s) { return s[2]; })));
+    var exit = sets('cmi.core.exit');
+    check('cmi.core.exit set to suspend for bookmarking',
+      exit.length >= 1 && exit[0][2] === 'suspend', JSON.stringify(exit));
+    check('no rejected SetValue during boot',
+      CALLS.filter(function (c) { return c[0] === 'SetValue'; })
+        .every(function (c) { return WRITABLE.test(c[1]); }),
+      JSON.stringify(CALLS.filter(function (c) { return c[0] === 'SetValue' && !WRITABLE.test(c[1]); })));
+
+    // ---- answer one right, one wrong
+    nextBtn().click();
+    eq('on the quiz screen', titleOf(), 'Knowledge Check');
+    var qs = $$('.question');
+    qs[0].querySelectorAll('.option')[0].click();   // correct
+    qs[0].querySelector('.q-submit').click();
+    var qs2 = $$('.question');
+    qs2[1].querySelectorAll('.option')[1].click();  // wrong
+    qs2[1].querySelector('.q-submit').click();
+
+    // ---- interactions
+    var ids = sets('cmi.interactions.0.id').concat(sets('cmi.interactions.1.id'));
+    eq('two interactions recorded', ids.length, 2);
+    eq('interaction 0 result correct', (sets('cmi.interactions.0.result')[0] || [])[2], 'correct');
+    eq('interaction 1 result wrong', (sets('cmi.interactions.1.result')[0] || [])[2], 'wrong');
+    eq('interaction type is choice', (sets('cmi.interactions.0.type')[0] || [])[2], 'choice');
+    var t = (sets('cmi.interactions.0.time')[0] || [])[2];
+    check('interaction time matches SCORM 1.2 CMITime (HH:MM:SS)', /^\d{2}:\d{2}:\d{2}$/.test(t), String(t));
+    var resp = (sets('cmi.interactions.0.student_response')[0] || [])[2];
+    check('student_response within 255 chars', String(resp).length <= 255, String(resp).length + ' chars');
+
+    // ---- score
+    eq('score.min is 0', CMI['cmi.core.score.min'], '0');
+    eq('score.max is 100', CMI['cmi.core.score.max'], '100');
+    eq('score.raw is 50 for one of two correct', CMI['cmi.core.score.raw'], '50');
+
+    // ---- bookmark + suspend
+    check('lesson_location stays within 255 chars',
+      String(CMI['cmi.core.lesson_location']).length <= 255,
+      String(CMI['cmi.core.lesson_location']).length + ' chars');
+    check('suspend_data stays within 4096 chars',
+      String(CMI['cmi.suspend_data']).length <= 4096,
+      String(CMI['cmi.suspend_data']).length + ' chars');
+    check('suspend_data is valid JSON', (function () {
+      try { JSON.parse(CMI['cmi.suspend_data']); return true; } catch (e) { return false; }
+    })(), CMI['cmi.suspend_data'].slice(0, 80));
+    check('LMSCommit called at least once', called('Commit').length >= 1);
+
+    // ---- finish
+    nextBtn().click();          // to closing screen
+    nextBtn().click();          // to results
+    nextBtn().click();          // finish
+    eq('final lesson_status is passed (50% meets a 50% bar)', CMI['cmi.core.lesson_status'], 'passed');
+    eq('exit cleared on completion', CMI['cmi.core.exit'], '');
+    check('no SetValue was ever rejected by the LMS',
+      CALLS.filter(function (c) { return c[0] === 'SetValue' && !WRITABLE.test(c[1]); }).length === 0,
+      JSON.stringify(CALLS.filter(function (c) { return c[0] === 'SetValue' && !WRITABLE.test(c[1]); })));
+    check('never read a write-only interactions element',
+      CALLS.filter(function (c) { return c[0] === 'GetValue' && /interactions/.test(c[1]); }).length === 0);
+
+    // ---- resume in a fresh attempt
+    var savedSuspend = CMI['cmi.suspend_data'];
+    var savedLoc = CMI['cmi.core.lesson_location'];
+    reset({ 'cmi.suspend_data': savedSuspend, 'cmi.core.lesson_location': savedLoc,
+            'cmi.core.lesson_status': 'incomplete', 'cmi.core.entry': 'resume' });
+    return load();
+  }).then(function () {
+    check('resumed session reads lesson_location',
+      called('GetValue').some(function (c) { return c[1] === 'cmi.core.lesson_location'; }));
+    check('resumed session reads suspend_data',
+      called('GetValue').some(function (c) { return c[1] === 'cmi.suspend_data'; }));
+    var st = frame.contentWindow.__STATE__;
+    check('previous answers restored', st && st.answers && Object.keys(st.answers).length === 2,
+      JSON.stringify(st && st.answers ? Object.keys(st.answers) : null));
+    check('restored to a real screen, not a blank page',
+      D().getElementById('app').innerHTML.trim().length > 0);
+
+    // ---- oversized suspend data must be trimmed, not rejected
+    reset();
+    return load();
+  }).then(function () {
+    var w = frame.contentWindow;
+    var huge = {};
+    for (var i = 0; i < 400; i++) huge['field-' + i] = 'x'.repeat(60);
+    w.__SCORM__.setSuspend({ answers: {}, tabs: {}, branch: {}, visited: {}, reflections: huge });
+    var stored = CMI['cmi.suspend_data'];
+    check('oversized suspend_data was trimmed below 4096', String(stored).length <= 4096,
+      String(stored).length + ' chars');
+    check('trimmed suspend_data is still valid JSON', (function () {
+      try { JSON.parse(stored); return true; } catch (e) { return false; }
+    })(), String(stored).slice(0, 80));
+    check('oversized write was accepted by the LMS, not rejected',
+      sets('cmi.suspend_data').length > 0 && lastError === '0', 'lastError=' + lastError);
+  }).catch(function (err) {
+    check('harness ran without throwing', false, String(err && err.message || err));
+  }).then(function () {
+    window.__RESULTS__ = results;
+    window.__DONE__ = true;
+    var failed = results.filter(function (r) { return !r.ok; });
+    document.getElementById('log').innerHTML = results.map(function (r) {
+      return '<span class="' + (r.ok ? 'ok' : 'fail') + '">' + (r.ok ? ' ok  ' : 'FAIL ') + '</span>' +
+        r.name + (r.detail ? '  — ' + r.detail : '');
+    }).join('\n') + '\n\n' + (results.length - failed.length) + '/' + results.length + ' passed, ' +
+      failed.length + ' failed';
+  });
+})();
+</script>
+</body>
+</html>

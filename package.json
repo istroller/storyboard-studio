@@ -1,0 +1,45 @@
+{
+  "name": "storyboard-studio",
+  "productName": "Storyboard Studio",
+  "version": "0.1.0",
+  "description": "Storyboard scenario simulations with Gemini Notebook (or import a PowerPoint storyboard), edit them, and export HTML5 / SCORM 1.2 / SCORM 2004",
+  "main": "dist/main/main.cjs",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/parser.test.ts && node test/noteFields.test.ts && node test/inference.test.ts && node test/history.test.ts && node test/buttons.test.ts && node test/captions.test.ts && node test/export.test.ts && node test/scorm2004.test.ts && node test/robustness.test.ts && node test/e2e.test.ts && node test/gemini.test.ts",
+    "probe:inference": "node test/probe-inference.ts",
+    "test:runtime": "node test/build-runtime-fixtures.ts && node test/build-scorm-fixture.ts && node test/stage-harnesses.mjs",
+    "test:parse": "node scripts/test-parse.ts",
+    "test:export": "node scripts/test-export.ts",
+    "preview:fixture": "node test/make-preview-fixture.ts",
+    "preview": "node test/make-preview-fixture.ts && vite --port 5274 --strictPort",
+    "verify": "node test/verify-workflow.ts",
+    "dev:web": "vite --config vite.web.config.ts",
+    "build:web": "vite build --config vite.web.config.ts",
+    "build:single": "vite build --config vite.web.config.ts && node scripts/build-single.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.0",
+    "jszip": "^3.10.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  }
+}

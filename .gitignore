@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-web/
+test/tmp/
+scratch/
+out/
+out-vo/
+*.log
+.DS_Store
